@@ -43,6 +43,10 @@ h2{line-height:1.15}
 .art{display:grid;place-items:center;min-height:115px;padding:12px 4px;margin:14px 0;border-radius:18px;background:var(--tint);font-size:clamp(31px,8vw,68px);white-space:pre-line;overflow-wrap:anywhere}
 .art.words{font-size:clamp(23px,5vw,38px)}
 .art canvas{max-width:100%;height:auto}
+@media(max-width:660px){
+  .art.single-picture{font-size:clamp(72px,24vw,116px);line-height:1.15}
+  .art canvas{width:min(100%,320px)}
+}
 .dots{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;width:min(100%,260px)}
 .dots i{background:var(--accent);aspect-ratio:1;border-radius:50%}
 .glasses,.distance{display:flex;gap:26px;align-items:end}

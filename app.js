@@ -122,6 +122,10 @@ function artMarkup(art) {
   if(art==='near'||art==='far') return `<div class="distance" aria-hidden="true">${art==='near'?'🧒 🧸':'🧒 <span>···</span><span class="far-bear">🧸</span>'}</div>`;
   return esc(art);
 }
+const artGraphemes = new Intl.Segmenter();
+function isSinglePicture(art) {
+  return /\p{Emoji_Presentation}|\uFE0F/u.test(art) && [...artGraphemes.segment(art)].length === 1;
+}
 const btn=(action,label,cls='',disabled=false)=>`<button type="button" class="${cls}" data-action="${action}" ${disabled?'disabled':''}>${label}</button>`;
 
 function renderSession(focusAction) {
@@ -153,7 +157,7 @@ function renderSession(focusAction) {
     <div class="track" aria-hidden="true"><span style="width:${100*(index+1)/items.length}%"></span></div>
     <section class="sheet" aria-labelledby="prompt">
       <h2 class="question" id="prompt" tabindex="-1">${esc(prompt)}</h2>
-      ${state.match?'':`<div class="art ${card.art.length>18?'words':''}">${pictureChoice?"🖼️":artMarkup(card.art)}</div>`}
+      ${state.match?'':`<div class="art ${pictureChoice || isSinglePicture(card.art) ? 'single-picture' : card.art.length>18 ? 'words' : ''}">${pictureChoice?"🖼️":artMarkup(card.art)}</div>`}
       <div class="controls">${btn('listen','🔊 Listen','listen')}${learn&&!state.revealed?btn('reveal','Show Answer','primary'):''}</div>
       <p id="audio-notice" role="status">${esc(audioNotice)}</p>
       ${activity}
