@@ -67,3 +67,8 @@ button:disabled{opacity:.56;cursor:default}
 .results p{margin:14px 0}
 @media(max-width:660px){.tiles{grid-template-columns:1fr;gap:12px}.tile{min-height:94px;padding:14px;display:grid;grid-template-columns:58px 1fr auto;align-items:center;gap:10px}.tile .icon{font-size:36px}.tile .arrow{align-self:center}.tile p{font-size:14px}.hero{padding-top:4px}}
 @media(prefers-reduced-motion:no-preference){.tile,.row,.primary{transition:transform .15s}.tile:hover,.row:hover,.primary:hover{transform:translateY(-2px)}}
+
+.spoken-options .spoken-option{display:flex;gap:6px;min-width:0}
+.spoken-option [data-action^="choice:"]{flex:1;min-width:0}
+.spoken-option .listen{flex:none;background:#fffdf8}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

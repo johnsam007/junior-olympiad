@@ -1,4 +1,4 @@
-import {subjects} from './syllabus.js?v=2';
+import {subjects} from './syllabus.js?v=5';
 import {drawShape} from './shapes.js';
 
 const app = document.querySelector('#app');
@@ -9,8 +9,8 @@ for (const subject of subjects) {
   subject.topics = subject.topics.map(([name, icon, rows]) => {
     const id = subject.id+'/'+slug(name);
     const topic = {id,name,icon,decks:[]};
-    topic.decks = rows.map(([title,picture,items]) => {
-      const deck = {id:id+'/'+slug(title),title,picture,subject,topic,cards:[]};
+    topic.decks = rows.map(([title,picture,items,{spokenQuiz=false}={}]) => {
+      const deck = {id:id+'/'+slug(title),title,picture,subject,topic,spokenQuiz,cards:[]};
       deck.cards = items.map(([answer,art,prompt,detail,example,choices,order,practice],i) => {
         const card = {id:deck.id+'/'+(i+1),answer,art,prompt,detail,example,choices,order,practice,deck};
         cards.set(card.id,card);
@@ -77,6 +77,7 @@ function start(mode,items,title,back,subject,deck) {
     });
   }
   session={mode,items,title,back,subject,deck,index:0,score:0,done:false,seen:new Set()};
+  if(mode==='practice' && deck?.spokenQuiz) session.responses=new Map();
   if(items.length) resetCard();
   renderSession();
 }
@@ -101,7 +102,7 @@ function route() {
     }
     start('quiz',items,subject.name+' Mixed Quiz',id,subject);
   } else if(deck){
-    start(mode==='practice'?'practice':'learn',deck.cards,deck.title,topic.id,subject,deck);
+    start(mode==='practice'||(!mode&&deck.spokenQuiz)?'practice':'learn',deck.cards,deck.title,topic.id,subject,deck);
   } else if(topic){
     app.innerHTML=page(id,heading(topic.name,topic.icon)+`<div class="rows">${topic.decks.map(item=>row(item.id,item.title,item.picture,item.cards.length+' cards'+(completed.has(item.id)?' · ✓ Complete':''))).join('')}</div>`);
   } else if(subject){
@@ -130,15 +131,17 @@ const btn=(action,label,cls='',disabled=false)=>`<button type="button" class="${
 
 function renderSession(focusAction) {
   const {mode,items,title,back,deck,index,state,score,done}=session;
+  const pictureQuiz=Boolean(session.responses);
   if(done || !items.length){
-    const message=!items.length?'No questions to review yet.':mode==='quiz'?`You answered ${score} out of ${items.length} correctly on your first try.`:mode==='review'?'You finished this review round.':'You finished this deck!';
-    app.innerHTML=page(back,heading(done?(mode==='quiz'?'Quiz results':title):title,'🌟')+`<div class="sheet results"><p>${message}</p><div class="controls">${link(back,mode==='review'?'Home':'Keep learning','primary')}${mode==='quiz'?btn('restart','Play again','listen'):''}${missed.size && mode!=='review'?link('review','Review missed questions','listen'):''}</div></div>`);
+    const message=!items.length?'No questions to review yet.':mode==='quiz'||pictureQuiz?`You answered ${score} out of ${items.length} correctly on your first try.`:mode==='review'?'You finished this review round.':'You finished this deck!';
+    app.innerHTML=page(back,heading(done?(mode==='quiz'||pictureQuiz?'Quiz results':title):title,'🌟')+`<div class="sheet results"><p>${message}</p><div class="controls">${link(back,mode==='review'?'Home':'Keep learning','primary')}${mode==='quiz'||pictureQuiz?btn('restart','Play again','listen'):''}${missed.size && mode!=='review'?link('review','Review missed questions','listen'):''}</div></div>`);
     if(focusAction) app.querySelector('h1').focus();
     return;
   }
   const card=items[index];
   const learn=mode==='learn';
   const final=index===items.length-1;
+  const answered=state.revealed||state.correct||state.submitted;
   const tabs=deck?`<nav class="tabs" aria-label="Deck mode">${['Learn','Practice'].map(name=>`<a href="#${deck.id}/${name.toLowerCase()}" ${name.toLowerCase()===mode?'aria-current="page"':''}>${name}</a>`).join('')}</nav>`:'';
   let activity='';
   const pictureChoice=!learn && !card.choices && card.deck.title.endsWith('transport');
@@ -150,7 +153,12 @@ function renderSession(focusAction) {
   } else if(!learn && card.order){
     activity=`<p class="order" aria-live="polite">${state.order.join(' → ')||'Tap the numbers in order.'}</p><div class="options">${card.order.map((value,i)=>btn('order:'+i,value,'',state.order.includes(value)||state.correct)).join('')}</div>${!state.correct?btn('clear','Clear order','listen'):''}`;
   } else if(!learn){
-    activity=`<div class="options">${state.options.map(({value,picture},i)=>btn('choice:'+i,picture?esc(picture):esc(value),'',state.correct)).join('')}</div>`;
+    activity=`<div class="options ${pictureQuiz?'spoken-options':''}">${state.options.map(({value,picture},i)=>{
+      const choice=btn('choice:'+i,picture?esc(picture):esc(value),state.submitted&&state.selected===i?'selected':'',state.correct||state.submitted);
+      if(!pictureQuiz) return choice;
+      return `<div class="spoken-option">${choice}${btn('listen-choice:'+i,
+        `<span aria-hidden="true">🔊</span><span class="sr-only">Hear ${esc(value)}</span>`,'listen')}</div>`;
+    }).join('')}</div>`;
   }
   app.innerHTML=page(back,heading(title,deck?.picture)+tabs+`
     <p>Card ${index+1} of ${items.length}</p>
@@ -158,21 +166,21 @@ function renderSession(focusAction) {
     <section class="sheet" aria-labelledby="prompt">
       <h2 class="question" id="prompt" tabindex="-1">${esc(prompt)}</h2>
       ${state.match?'':`<div class="art ${pictureChoice || isSinglePicture(card.art) ? 'single-picture' : card.art.length>18 ? 'words' : ''}">${pictureChoice?"🖼️":artMarkup(card.art)}</div>`}
-      <div class="controls">${btn('listen','🔊 Listen','listen')}${learn&&!state.revealed?btn('reveal','Show Answer','primary'):''}</div>
+      <div class="controls">${btn('listen-question','🔊 Hear Question','listen')}${answered?btn('listen-answer','🔊 Hear Answer','listen'):''}${learn&&!state.revealed?btn('reveal','Show Answer','primary'):''}</div>
       <p id="audio-notice" role="status">${esc(audioNotice)}</p>
       ${activity}
-      ${state.revealed?`<div class="answer" tabindex="-1"><strong>${esc(card.answer)}</strong>${card.detail?`<p>${esc(card.detail)}</p>`:''}</div>`:''}
+      ${(state.revealed||state.submitted)?`<div class="answer" tabindex="-1"><strong>${esc(card.answer)}</strong>${card.detail?`<p>${esc(card.detail)}</p>`:''}</div>`:''}
       ${state.feedback?`<p role="status" class="feedback ${state.correct?'':'retry'}">${esc(state.feedback)}</p>`:''}
     </section>
-    <div class="nav">${learn?btn('previous','‹ Previous','',index===0):'<span></span>'}
-    ${btn('next',final?'Finish':'Next ›','primary',learn?(final&&!state.revealed):!state.correct)}</div>`);
+    <div class="nav">${learn||pictureQuiz?btn('previous','‹ Previous','',index===0):'<span></span>'}
+    ${btn('next',final?'Finish':'Next ›','primary',learn?(final&&!state.revealed):pictureQuiz?!state.submitted:!state.correct)}</div>`);
   const canvas=app.querySelector('canvas');
   if(canvas) drawShape(canvas,card.art.slice(6));
   if(focusAction==='card'){
     window.scrollTo(0,0);
     app.querySelector('#prompt').focus({preventScroll:true});
   } else if(focusAction){
-    const focus=focusAction==='reveal'?app.querySelector('.answer'):
+    const focus=focusAction==='reveal'||state.submitted?app.querySelector('.answer'):
       [...app.querySelectorAll('button')].find(button=>button.dataset.action===focusAction&&!button.disabled);
     (focus || app.querySelector('[data-action="next"]:enabled') || app.querySelector('.options button:enabled'))?.focus({preventScroll:true});
   }
@@ -190,6 +198,38 @@ function assess(card,correct,reason,missedCard=card) {
   }
   save();
 }
+function speak(text) {
+  const notify=message=>{
+    audioNotice=message;
+    const notice=document.querySelector('#audio-notice');
+    if(notice) notice.textContent=message;
+  };
+  if(!window.speechSynthesis || !window.SpeechSynthesisUtterance){
+    notify('Speech is unavailable in this browser.');
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const speech=new window.SpeechSynthesisUtterance(text);
+  const voices=window.speechSynthesis.getVoices();
+  const voice=voices.find(item=>item.lang==='en-IN')||voices.find(item=>item.lang==='en-GB');
+  if(voice) speech.voice=voice;
+  speech.lang=voice?.lang||'en-GB';
+  speech.rate=.82;
+  const activeSession=session;
+  const activeState=session.state;
+  speech.onerror=event=>{
+    if(session===activeSession && session.state===activeState && !session.done && !['canceled','interrupted'].includes(event.error)){
+      notify('Speech is unavailable right now.');
+    }
+  };
+  notify('');
+  window.speechSynthesis.speak(speech);
+}
+
+function speakAnswer(card) {
+  speak([card.answer,card.detail,card.example].filter(Boolean).join('. '));
+}
+
 app.addEventListener('click',event=>{
   const button=event.target.closest('button[data-action]');
   if(!button||!session) return;
@@ -198,37 +238,32 @@ app.addEventListener('click',event=>{
   const action=button.dataset.action;
   const [kind,number]=action.split(':');
   if(kind==='restart'){route();return;}
-  if(kind==='listen'){
-    const notify=message=>{
-      audioNotice=message;
-      const notice=document.querySelector('#audio-notice');
-      if(notice) notice.textContent=message;
-    };
-    if(!window.speechSynthesis || !window.SpeechSynthesisUtterance){
-      notify('Speech is unavailable in this browser.');
-      return;
-    }
-    const revealed=state.revealed||state.correct;
-    const spoken=state.match?'Tap a picture, then tap its matching word.':
-      card.example ? (revealed?'Listen to '+card.example:card.prompt+' '+card.example) :
-      revealed ? card.answer+'. '+(card.detail||'') :
-      document.querySelector('#prompt').textContent+(card.order?' '+card.order.join(', '):/^[a-z]$/i.test(card.art)?' Letter name: '+card.art.toUpperCase():card.art.includes('___')?' '+card.art.replace('___','blank'):'');
-    window.speechSynthesis.cancel();
-    const speech=new SpeechSynthesisUtterance(spoken);
-    const voices=window.speechSynthesis.getVoices();
-    const voice=voices.find(item=>item.lang==='en-IN')||voices.find(item=>item.lang==='en-GB');
-    if(voice) speech.voice=voice;
-    speech.lang=voice?.lang||'en-GB';
-    speech.rate=.82;
-    speech.onerror=event=>{if(!['canceled','interrupted'].includes(event.error)) notify('Speech is unavailable right now.');};
-    notify('');
-    window.speechSynthesis.speak(speech);
+  if(kind==='listen-question'){
+    const prompt=app.querySelector('#prompt').textContent.replaceAll('___','blank');
+    let clue=card.example;
+    if(!clue && card.order) clue=card.order.join(', ');
+    if(!clue && /^[a-z]$/i.test(card.art)) clue='Letter name: '+card.art.toUpperCase();
+    if(!clue && card.art.includes('___')) clue=card.art.replaceAll('___','blank');
+    speak([prompt,clue].filter(Boolean).join(' '));
     return;
   }
-  if(kind==='reveal'){state.revealed=true;session.seen.add(card.id);}
+  if(kind==='listen-answer'){speakAnswer(card);return;}
+  if(kind==='listen-choice'){speak(state.options[Number(number)].value);return;}
+  if(kind==='reveal'){
+    state.revealed=true;
+    session.seen.add(card.id);
+  }
   if(kind==='choice'){
-    const correct=state.options[Number(number)].value===card.answer;
-    assess(card,correct,correct?'Well done! '+(card.detail||'The answer is '+card.answer+'.'):'Good try! '+(card.detail||'Look at the clue and try another choice.'));
+    const selected=Number(number);
+    const correct=state.options[selected].value===card.answer;
+    if(session.responses){
+      state.submitted=true;
+      state.selected=selected;
+      session.responses.set(index,state);
+      assess(card,correct,correct?'Well done!':'Good try! Here is the correct answer.');
+    } else {
+      assess(card,correct,correct?'Well done! '+(card.detail||'The answer is '+card.answer+'.'):'Good try! Look at the clue and try another choice.');
+    }
   }
   if(kind==='picture'){state.selected=state.match.pictures[Number(number)].id;state.feedback='Now tap the matching word.';}
   if(kind==='name'){
@@ -261,9 +296,15 @@ app.addEventListener('click',event=>{
     } else {
       session.index+=kind==='previous'?-1:1;
       resetCard();
+      if(session.responses?.has(session.index)) session.state=session.responses.get(session.index);
     }
     renderSession('card');
-  } else renderSession(action);
+  } else {
+    renderSession(action);
+    if(kind==='reveal'||(kind==='choice'&&(state.submitted||state.correct))||((kind==='name'||kind==='order')&&state.correct)){
+      speakAnswer(card);
+    }
+  }
 });
 window.addEventListener('hashchange',route);
 save();

@@ -1,11 +1,18 @@
+import {nurserySyllabus} from './nursery-syllabus.js';
 import {extraCards} from './extra-cards.js';
 import {extraEvs} from './extra-evs.js';
 import {extraGenerated} from './extra-generated.js';
+
+import {nurseryEnglish} from './nursery-english.js';
+
+import {lkgMaths,nurseryEvs} from './picture-quizzes.js';
 
 // Rows: answer, illustration, prompt, explanation, spoken example, choices,
 // ordered tiles, and an optional row to use in scored modes.
 export const subjects = [
   {id:'math', name:'Mathematics', icon:'🔢', subtitle:'Count, compare and spot shapes', topics:[
+    nurserySyllabus.math,
+    ['LKG Maths','🎧',[['Picture and Number Quiz','🎧',lkgMaths,{spokenQuiz:true}]]],
     ['Comparing Objects','⚖️',[
       ['Size and length','📏',[
         ['Big','🐘　🐁','Is the elephant big or small?','The elephant takes up more space.'],
@@ -44,6 +51,8 @@ export const subjects = [
     ]]
   ]},
   {id:'english',name:'English',icon:'🔤',subtitle:'Play with letters, words and sounds',topics:[
+    nurserySyllabus.english,
+    ['Nursery English','🎧',[['Picture and Letter Quiz','🎧',nurseryEnglish,{spokenQuiz:true}]]],
     ['Letters of English','🔠',[
       ...['ABCDEFGHI','JKLMNOPQR','STUVWXYZ'].map(letters=>['Letters '+letters[0]+'–'+letters.at(-1),'🔤',[...letters].flatMap(letter=>[
         [letter.toLowerCase(),letter,'Which lowercase letter matches this capital letter?','Both are the letter '+letter+'.'],
@@ -89,6 +98,8 @@ export const subjects = [
     ]]]]
   ]},
   {id:'evs',name:'EVS',icon:'🌱',subtitle:'Explore people, nature and our world',topics:[
+    nurserySyllabus.evs,
+    ['Nursery EVS','🎧',[['Picture and Discovery Quiz','🎧',nurseryEvs,{spokenQuiz:true}]]],
     ['Me and My Family','🏡',[
       ['All About Me','💬',[
         ['Say it aloud','👋','Say your name aloud.','You can say “My name is …”','',['Write it online','Say it aloud']],
@@ -146,7 +157,7 @@ const expansion = {...extraCards,...extraEvs,...extraGenerated};
 for (const subject of subjects) {
   for (const [, , decks] of subject.topics) {
     for (const [title, , cards] of decks) {
-      cards.push(...expansion[title]);
+      cards.push(...(expansion[title] ?? []));
     }
   }
 }
